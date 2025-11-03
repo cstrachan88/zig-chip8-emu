@@ -1,0 +1,3 @@
+[submodule "roms/test-suite"]
+	path = roms/test-suite
+	url = https://github.com/Timendus/chip8-test-suite.git
