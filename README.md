@@ -15,20 +15,20 @@ Testing against the [chip8-test-suite](https://github.com/Timendus/chip8-test-su
   - 8XY6 ✓ ✓ ✕
   - 8XYE ✓ ✓ ✕
 - [ ] 5-quirks.ch8
-  - CHIP-8
+  - [ ] CHIP-8
     - VF-RESET: OFF ✕
     - MEMORY: OFF ✕
     - DISP.WAIT: ON ✓
-    - CLIPPING: ERR2 ✕
+    - CLIPPING: ON ✓
     - SHIFTING: OFF ✓
     - JUMPING: OFF ✓
-  - SUPER-CHIP
+  - [ ] SUPER-CHIP
     - ✕
-  - XO-CHIP
+  - [ ] XO-CHIP
     - ✕
 - [ ] 6-keypad.ch8
   - Key Down ✓
-  - Key Up ✕
+  - Key Up ✓
   - Key Pressed ✕
 - [ ] 7-beep.ch8
   - ✕

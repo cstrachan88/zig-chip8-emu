@@ -20,6 +20,7 @@ const Pixel = struct {
 // https://lospec.com/palette-list/1bit-monitor-glow
 const FG_COLOR: Pixel = .{ .r = 0xf0, .g = 0xf6, .b = 0xf0 };
 const BG_COLOR: Pixel = .{ .r = 0x22, .g = 0x23, .b = 0x23 };
+const HOT_PINK: Pixel = .{ .r = 255, .g = 109, .b = 194 };
 
 const CHIP8_MEMORY_SIZE = 4096;
 
@@ -62,6 +63,21 @@ const Chip8 = struct {
         var chip8 = std.mem.zeroInit(Chip8, .{ .pc = 0x200, .system = system });
         @memmove(chip8.memory[CHIP8_FONT_OFFSET .. CHIP8_FONT.len + CHIP8_FONT_OFFSET], CHIP8_FONT[0..CHIP8_FONT.len]);
         return chip8;
+    }
+
+    pub fn reset(self: *Chip8, system: System) void {
+        @memset(self.memory[0..], 0);
+        @memset(self.display[0..], false);
+        self.pc = 0x200;
+        self.i = 0;
+        @memset(self.v[0..], 0);
+        self.delay_timer = 0;
+        self.sound_timer = 0;
+        @memset(self.stack[0..], 0);
+        self.sp = 0;
+        self.system = system;
+        @memset(self.keymap[0..], false);
+        self.display_dirty = false;
     }
 };
 
@@ -119,25 +135,36 @@ const DelayTimer = struct {
     }
 };
 
-// Global random for use in chip8 execution
-var random: std.Random = undefined;
+var global_state: struct {
+    selected_rom_index: usize,
+    chip8_running: bool,
+    random: std.Random,
+} = .{
+    .selected_rom_index = 0,
+    .chip8_running = false,
+    .random = undefined,
+};
+
+const roms = [_]struct { name: [:0]const u8, path: []const u8 }{
+    .{ .name = "Default IBM Logo", .path = "roms/IBM Logo.ch8" },
+    .{ .name = "1-chip8-logo", .path = "roms/test-suite/bin/1-chip8-logo.ch8" },
+    .{ .name = "2-ibm-logo", .path = "roms/test-suite/bin/2-ibm-logo.ch8" },
+    .{ .name = "3-corax+", .path = "roms/test-suite/bin/3-corax+.ch8" },
+    .{ .name = "4-flags", .path = "roms/test-suite/bin/4-flags.ch8" },
+    .{ .name = "5-quirks", .path = "roms/test-suite/bin/5-quirks.ch8" },
+    .{ .name = "6-keypad", .path = "roms/test-suite/bin/6-keypad.ch8" },
+    .{ .name = "7-beep", .path = "roms/test-suite/bin/7-beep.ch8" },
+    .{ .name = "8-scrolling", .path = "roms/test-suite/bin/8-scrolling.ch8" },
+};
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+    // var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    // defer _ = gpa.deinit();
+    // const allocator = gpa.allocator();
 
-    // Parse rom path from cli: i.e. `zig build run -- 'roms/IBM Logo.ch8'`
-    const rom_path = try get_rom_path_from_cli_args(allocator);
-    defer allocator.free(rom_path);
-
-    // Load rom into chip8 memory
-    var chip8 = Chip8.init(.CHIP_8);
-    const rom_size = try load_rom(rom_path, &chip8, false);
-
-    // Print rom bytes
-    if (DEBUG_PRINT) std.debug.print("ROM path = '{s}'\n", .{rom_path});
-    if (DEBUG_PRINT) print_memory(&chip8, rom_size, false);
+    // // Parse rom path from cli: i.e. `zig build run -- 'roms/IBM Logo.ch8'`
+    // const rom_path = try get_rom_path_from_cli_args(allocator);
+    // defer allocator.free(rom_path);
 
     // Raylib init
     rl.setTargetFPS(700); // a standard speed of around 700 CHIP-8 instructions per second fits well enough for most CHIP-8 programs
@@ -152,7 +179,7 @@ pub fn main() !void {
     defer rl.unloadTexture(key_up_tex);
 
     // Set up chip8 texture
-    var chip8_pixels = [_]Pixel{.{ .r = 255, .g = 109, .b = 194 }} ** (CHIP8_PIXEL_COUNT); // Init chip8 pixels to hot pink for debug
+    var chip8_pixels = [_]Pixel{HOT_PINK} ** (CHIP8_PIXEL_COUNT); // Init chip8 pixels to hot pink for debug
     const chip8_image: rl.Image = .{
         .data = @ptrCast(&chip8_pixels),
         .width = CHIP8_WIDTH,
@@ -168,15 +195,49 @@ pub fn main() !void {
 
     // RNG
     var prng = std.Random.DefaultPrng.init(@intCast(std.time.timestamp()));
-    random = prng.random();
+    global_state.random = prng.random();
+
+    // Init chip8
+    var chip8 = Chip8.init(.CHIP_8);
 
     while (!rl.windowShouldClose()) {
+        if (rl.isKeyPressed(.u)) {
+            // Load selected rom and start it
+            chip8.reset(.CHIP_8);
+            const rom_path = roms[global_state.selected_rom_index].path;
+            const rom_size = try load_rom(rom_path, &chip8, false);
+
+            global_state.chip8_running = true;
+
+            if (DEBUG_PRINT) std.debug.print("ROM path = '{s}'\n", .{rom_path});
+            if (DEBUG_PRINT) print_memory(&chip8, rom_size, false);
+        }
+        if (rl.isKeyPressed(.i)) {
+            // Stop rom
+            global_state.chip8_running = false;
+            @memset(chip8_pixels[0..], HOT_PINK);
+            rl.updateTexture(chip8_texture, @ptrCast(&chip8_pixels));
+        }
+        if (rl.isKeyPressed(.j)) {
+            global_state.selected_rom_index += 1;
+            if (global_state.selected_rom_index >= roms.len) global_state.selected_rom_index = 0;
+        }
+        if (rl.isKeyPressed(.k)) {
+            if (global_state.selected_rom_index == 0) {
+                global_state.selected_rom_index = roms.len - 1;
+            } else {
+            global_state.selected_rom_index -= 1;
+            }
+        }
+
         // Update and process chip8
+        if (global_state.chip8_running) {
         update_chip8_timers(&chip8, &delay_timer);
         update_chip8_input(&chip8);
         try chip8_execute(&chip8);
+        }
 
-        // Update display if changed
+        // Update chip8 render if chip8 display changed
         if (chip8.display_dirty) {
             for (0..CHIP8_PIXEL_COUNT) |i| {
                 chip8_pixels[i] = if (chip8.display[i]) FG_COLOR else BG_COLOR;
@@ -188,22 +249,44 @@ pub fn main() !void {
         // Render to screen
         rl.beginDrawing();
         rl.clearBackground(.dark_gray);
+
+        // Render chip8
         rl.drawTextureEx(chip8_texture, .{ .x = 0, .y = 0 }, 0, SCALE, .white);
 
+        // Render keymap
+        const offset_x = 0 + 16;
+        const offset_y = CHIP8_HEIGHT * SCALE + 16 + 50;
+        const key_tint: rl.Color = if (global_state.chip8_running) .white else .gray;
         for (0..16) |key| {
             const tex = if (chip8.keymap[key]) key_down_tex else key_up_tex;
             const x_index = key % 4;
             const y_index = key / 4;
             const x: f32 = @floatFromInt(x_index * 64);
             const y: f32 = @floatFromInt(y_index * 64);
-            const offset_x = 0 + 16;
-            const offset_y = CHIP8_HEIGHT * SCALE + 16;
-            rl.drawTexturePro(tex, .{ .x = x, .y = y, .width = 64, .height = 64 }, .{ .x = offset_x + x, .y = offset_y + y, .width = 64, .height = 64 }, .{ .x = 0, .y = 0 }, 0, .white);
+            rl.drawTexturePro(tex, .{ .x = x, .y = y, .width = 64, .height = 64 }, .{ .x = offset_x + x, .y = offset_y + y, .width = 64, .height = 64 }, .{ .x = 0, .y = 0 }, 0, key_tint);
         }
-        const system_name = std.enums.tagName(System, chip8.system) orelse "Unknown";
-        rl.drawText(system_name, 300 + 16, CHIP8_HEIGHT * SCALE + 16, 24, .black);
+        // const system_name = std.enums.tagName(System, chip8.system) orelse "Unknown";
+        // rl.drawText(system_name, 300 + 16, CHIP8_HEIGHT * SCALE + 16, 24, .black);
 
+        // Render rom state
+        if (global_state.chip8_running) {
+            rl.drawText("RUNNING", 0 + 16 + 12, CHIP8_HEIGHT * SCALE + 16, 48, .green);
+        } else {
+            rl.drawText("STOPPED", 0 + 16 + 12, CHIP8_HEIGHT * SCALE + 16, 48, .red);
+        }
+
+        // Render instructions
+        rl.drawText("Press `U` to start selected rom", 300 + 16, CHIP8_HEIGHT * SCALE + 16 + 26 * 0, 24, .black);
+        rl.drawText("Press `I` to stop rom", 300 + 16, CHIP8_HEIGHT * SCALE + 16 + 26 * 1, 24, .black);
+        rl.drawText("Press `J` to scrol down rom list", 300 + 16, CHIP8_HEIGHT * SCALE + 16 + 26 * 2, 24, .black);
+        rl.drawText("Press `K` to scrol up rom list", 300 + 16, CHIP8_HEIGHT * SCALE + 16 + 26 * 3, 24, .black);
+
+        // TODO: Render rom carousel
+        rl.drawText(roms[global_state.selected_rom_index].name, 300 + 16, CHIP8_HEIGHT * SCALE + 16 + 200, 24, .black);
+
+        // Render fps
         rl.drawFPS(10, 10);
+
         rl.endDrawing();
     }
 }
@@ -218,46 +301,46 @@ fn update_chip8_timers(chip8: *Chip8, timer: *DelayTimer) void {
 fn update_chip8_input(chip8: *Chip8) void {
     // Get Input
     // TODO: Settable keymap
-    // // 0 1 2 3
-    // // 4 5 6 7
-    // // 8 9 A B
-    // // C D E F
-    // chip8.keymap[0x0] = rl.isKeyDown(.one);
-    // chip8.keymap[0x1] = rl.isKeyDown(.two);
-    // chip8.keymap[0x2] = rl.isKeyDown(.three);
-    // chip8.keymap[0x3] = rl.isKeyDown(.four);
-    // chip8.keymap[0x4] = rl.isKeyDown(.q);
-    // chip8.keymap[0x5] = rl.isKeyDown(.w);
-    // chip8.keymap[0x6] = rl.isKeyDown(.e);
-    // chip8.keymap[0x7] = rl.isKeyDown(.r);
-    // chip8.keymap[0x8] = rl.isKeyDown(.a);
-    // chip8.keymap[0x9] = rl.isKeyDown(.s);
-    // chip8.keymap[0xA] = rl.isKeyDown(.d);
-    // chip8.keymap[0xB] = rl.isKeyDown(.f);
-    // chip8.keymap[0xC] = rl.isKeyDown(.z);
-    // chip8.keymap[0xD] = rl.isKeyDown(.x);
-    // chip8.keymap[0xE] = rl.isKeyDown(.c);
-    // chip8.keymap[0xF] = rl.isKeyDown(.v);
-    // 1 2 3 C
-    // 4 5 6 D
-    // 7 8 9 E
-    // A 0 B F
-    chip8.keymap[0x1] = rl.isKeyDown(.one);
-    chip8.keymap[0x2] = rl.isKeyDown(.two);
-    chip8.keymap[0x3] = rl.isKeyDown(.three);
-    chip8.keymap[0xC] = rl.isKeyDown(.four);
+    // 0 1 2 3
+    // 4 5 6 7
+    // 8 9 A B
+    // C D E F
+    chip8.keymap[0x0] = rl.isKeyDown(.one);
+    chip8.keymap[0x1] = rl.isKeyDown(.two);
+    chip8.keymap[0x2] = rl.isKeyDown(.three);
+    chip8.keymap[0x3] = rl.isKeyDown(.four);
     chip8.keymap[0x4] = rl.isKeyDown(.q);
     chip8.keymap[0x5] = rl.isKeyDown(.w);
     chip8.keymap[0x6] = rl.isKeyDown(.e);
-    chip8.keymap[0xD] = rl.isKeyDown(.r);
-    chip8.keymap[0x7] = rl.isKeyDown(.a);
-    chip8.keymap[0x8] = rl.isKeyDown(.s);
-    chip8.keymap[0x9] = rl.isKeyDown(.d);
-    chip8.keymap[0xE] = rl.isKeyDown(.f);
-    chip8.keymap[0xA] = rl.isKeyDown(.z);
-    chip8.keymap[0x0] = rl.isKeyDown(.x);
-    chip8.keymap[0xB] = rl.isKeyDown(.c);
+    chip8.keymap[0x7] = rl.isKeyDown(.r);
+    chip8.keymap[0x8] = rl.isKeyDown(.a);
+    chip8.keymap[0x9] = rl.isKeyDown(.s);
+    chip8.keymap[0xA] = rl.isKeyDown(.d);
+    chip8.keymap[0xB] = rl.isKeyDown(.f);
+    chip8.keymap[0xC] = rl.isKeyDown(.z);
+    chip8.keymap[0xD] = rl.isKeyDown(.x);
+    chip8.keymap[0xE] = rl.isKeyDown(.c);
     chip8.keymap[0xF] = rl.isKeyDown(.v);
+    // // 1 2 3 C
+    // // 4 5 6 D
+    // // 7 8 9 E
+    // // A 0 B F
+    // chip8.keymap[0x1] = rl.isKeyDown(.one);
+    // chip8.keymap[0x2] = rl.isKeyDown(.two);
+    // chip8.keymap[0x3] = rl.isKeyDown(.three);
+    // chip8.keymap[0xC] = rl.isKeyDown(.four);
+    // chip8.keymap[0x4] = rl.isKeyDown(.q);
+    // chip8.keymap[0x5] = rl.isKeyDown(.w);
+    // chip8.keymap[0x6] = rl.isKeyDown(.e);
+    // chip8.keymap[0xD] = rl.isKeyDown(.r);
+    // chip8.keymap[0x7] = rl.isKeyDown(.a);
+    // chip8.keymap[0x8] = rl.isKeyDown(.s);
+    // chip8.keymap[0x9] = rl.isKeyDown(.d);
+    // chip8.keymap[0xE] = rl.isKeyDown(.f);
+    // chip8.keymap[0xA] = rl.isKeyDown(.z);
+    // chip8.keymap[0x0] = rl.isKeyDown(.x);
+    // chip8.keymap[0xB] = rl.isKeyDown(.c);
+    // chip8.keymap[0xF] = rl.isKeyDown(.v);
 
     if (KEYMAP_PRINT) std.debug.print("Keymap: [", .{});
     for (chip8.keymap, 0..) |down, i| {
@@ -428,7 +511,7 @@ fn chip8_execute(chip8: *Chip8) !void {
         },
         0xC => {
             if (DEBUG_PRINT) std.debug.print("Vx = rand() & NN\n", .{}); // Sets VX to the result of a bitwise and operation on a random number (Typically: 0 to 255) and NN.
-            const rand_byte: u8 = random.int(u8);
+            const rand_byte: u8 = global_state.random.int(u8);
             const nn: u8 = @truncate(NN);
             chip8.v[X] = rand_byte & nn;
         },
@@ -574,7 +657,7 @@ fn clone_to_null_terminated(allocator: std.mem.Allocator, bytes: []const u8) ![:
     return buffer[0..bytes.len :0];
 }
 
-fn load_rom(rom_path: [:0]const u8, chip8: *Chip8, clear_memory: bool) !usize {
+fn load_rom(rom_path: []const u8, chip8: *Chip8, clear_memory: bool) !usize {
     const rom_file = try std.fs.cwd().openFile(rom_path, .{});
     defer rom_file.close();
 
