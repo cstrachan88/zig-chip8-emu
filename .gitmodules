@@ -1,0 +1,6 @@
+[submodule "roms/test-suite"]
+	path = roms/test-suite
+	url = https://github.com/Timendus/chip8-test-suite.git
+[submodule "roms/kripod"]
+	path = roms/kripod
+	url = https://github.com/kripod/chip8-roms.git
