@@ -56,13 +56,15 @@ const Chip8 = struct {
     stack: [16]u16,
     sp: u8, // stack pointer
     system: System,
-    keymap: [16]bool, // hex keypad state (0x0–0xF) // TODO: Put into memory?
+    keymap: [16]bool, // keypad state (0x0–0xF) - true if down false if up
     display_dirty: bool,
 
     pub fn init(system: System) Chip8 {
-        var chip8 = std.mem.zeroInit(Chip8, .{ .pc = 0x200, .system = system });
-        @memmove(chip8.memory[CHIP8_FONT_OFFSET .. CHIP8_FONT.len + CHIP8_FONT_OFFSET], CHIP8_FONT[0..CHIP8_FONT.len]);
-        return chip8;
+        return std.mem.zeroInit(Chip8, .{ .pc = 0x200, .system = system });
+    }
+
+    pub fn load_font(self: *Chip8, font: [80]u8) void {
+        @memcpy(self.memory[CHIP8_FONT_OFFSET .. font.len + CHIP8_FONT_OFFSET], font[0..font.len]);
     }
 
     pub fn reset(self: *Chip8, system: System) void {
@@ -199,6 +201,7 @@ pub fn main() !void {
 
     // Init chip8
     var chip8 = Chip8.init(.CHIP_8);
+    chip8.load_font(CHIP8_FONT);
 
     while (!rl.windowShouldClose()) {
         if (rl.isKeyPressed(.u)) {
