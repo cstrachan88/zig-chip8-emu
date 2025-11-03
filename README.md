@@ -10,12 +10,30 @@ Testing against the [chip8-test-suite](https://github.com/Timendus/chip8-test-su
 
 - [x] 1-chip8-logo.ch8
 - [x] 2-ibm-logo.ch8
-- [ ] 3-corax+.ch8
+- [x] 3-corax+.ch8
 - [ ] 4-flags.ch8
+  - 8XY6 ✓ ✓ ✕
+  - 8XYE ✓ ✓ ✕
 - [ ] 5-quirks.ch8
+  - CHIP-8
+    - VF-RESET: OFF ✕
+    - MEMORY: OFF ✕
+    - DISP.WAIT: ON ✓
+    - CLIPPING: ERR2 ✕
+    - SHIFTING: OFF ✓
+    - JUMPING: OFF ✓
+  - SUPER-CHIP
+    - ✕
+  - XO-CHIP
+    - ✕
 - [ ] 6-keypad.ch8
+  - Key Down ✓
+  - Key Up ✕
+  - Key Pressed ✕
 - [ ] 7-beep.ch8
+  - ✕
 - [ ] 8-scrolling.ch8
+  - ✕
 
 ## Resources
 
