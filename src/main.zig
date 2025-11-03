@@ -6,14 +6,20 @@ const KEYMAP_PRINT = false;
 
 const CHIP8_WIDTH = 64;
 const CHIP8_HEIGHT = 32;
+const CHIP8_PIXEL_COUNT = CHIP8_WIDTH * CHIP8_HEIGHT;
 const SCALE = 16;
 
 const SCREEN_WIDTH = CHIP8_WIDTH * SCALE;
 const SCREEN_HEIGHT = CHIP8_HEIGHT * SCALE;
 
+const Pixel = struct {
+    r: u8,
+    g: u8,
+    b: u8,
+};
 // https://lospec.com/palette-list/1bit-monitor-glow
-const FG_COLOR = [_]u8{ 0xf0, 0xf6, 0xf0 };
-const BG_COLOR = [_]u8{ 0x22, 0x23, 0x23 };
+const FG_COLOR: Pixel = .{ .r = 0xf0, .g = 0xf6, .b = 0xf0 };
+const BG_COLOR: Pixel = .{ .r = 0x22, .g = 0x23, .b = 0x23 };
 
 const CHIP8_MEMORY_SIZE = 4096;
 
@@ -40,8 +46,7 @@ const CHIP8_FONT_OFFSET = 0x050;
 // Could probably pack all data into the 4kb memory
 const Chip8 = struct {
     memory: [CHIP8_MEMORY_SIZE]u8, // 4kb ram
-    // display: [CHIP8_WIDTH * CHIP8_HEIGHT]bool, // 64x32 pixels - u1?
-    display: [CHIP8_WIDTH * CHIP8_HEIGHT * 3]u8, // FIXME: Temporary. Only need 64x32 bits, currently using 64x32 r8g8b8
+    display: [CHIP8_PIXEL_COUNT]bool, // 64x32 pixels - u1?
     pc: u16, // program counter - points at current instruction in memory
     i: u16, // index register - point to locations in memory
     v: [16]u8, // variable registers V0 through VF (0..15), VF is also used as a flag register
@@ -51,6 +56,7 @@ const Chip8 = struct {
     sp: u8, // stack pointer
     system: System,
     keymap: [16]bool, // hex keypad state (0x0–0xF) // TODO: Put into memory?
+    display_dirty: bool,
 
     pub fn init(system: System) Chip8 {
         var chip8 = std.mem.zeroInit(Chip8, .{ .pc = 0x200, .system = system });
@@ -111,6 +117,9 @@ const DelayTimer = struct {
     }
 };
 
+// Global random for use in chip8 execution
+var random: std.Random = undefined;
+
 pub fn main() !void {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
@@ -135,7 +144,14 @@ pub fn main() !void {
     defer rl.closeWindow();
 
     // Set up chip8 texture
-    const chip8_image: rl.Image = .{ .data = @ptrCast(&chip8.display), .width = CHIP8_WIDTH, .height = CHIP8_HEIGHT, .format = .uncompressed_r8g8b8, .mipmaps = 1 };
+    var chip8_pixels = [_]Pixel{.{ .r = 255, .g = 109, .b = 194 }} ** (CHIP8_PIXEL_COUNT); // Init chip8 pixels to hot pink for debug
+    const chip8_image: rl.Image = .{
+        .data = @ptrCast(&chip8_pixels),
+        .width = CHIP8_WIDTH,
+        .height = CHIP8_HEIGHT,
+        .format = .uncompressed_r8g8b8,
+        .mipmaps = 1,
+    };
     const chip8_texture = try rl.loadTextureFromImage(chip8_image);
     defer rl.unloadTexture(chip8_texture);
 
@@ -144,14 +160,40 @@ pub fn main() !void {
 
     // RNG
     var prng = std.Random.DefaultPrng.init(@intCast(std.time.timestamp()));
-    const random = prng.random();
+    random = prng.random();
 
     while (!rl.windowShouldClose()) {
-        if (delay_timer.tick()) {
-            if (chip8.delay_timer > 0) chip8.delay_timer -= 1;
-            if (chip8.sound_timer > 0) chip8.sound_timer -= 1;
+        // Update and process chip8
+        update_chip8_timers(&chip8, &delay_timer);
+        update_chip8_input(&chip8);
+        try chip8_execute(&chip8);
+
+        // Update display if changed
+        if (chip8.display_dirty) {
+            for (0..CHIP8_PIXEL_COUNT) |i| {
+                chip8_pixels[i] = if (chip8.display[i]) FG_COLOR else BG_COLOR;
+            }
+            rl.updateTexture(chip8_texture, @ptrCast(&chip8_pixels));
+            chip8.display_dirty = false;
         }
 
+        // Render to screen
+        rl.beginDrawing();
+        rl.clearBackground(.dark_gray);
+        rl.drawTextureEx(chip8_texture, .{ .x = 0, .y = 0 }, 0, SCALE, .white);
+        rl.drawFPS(10, 10);
+        rl.endDrawing();
+    }
+}
+
+fn update_chip8_timers(chip8: *Chip8, timer: *DelayTimer) void {
+    if (timer.tick()) {
+            if (chip8.delay_timer > 0) chip8.delay_timer -= 1;
+            if (chip8.sound_timer > 0) chip8.sound_timer -= 1;
+    }
+        }
+
+fn update_chip8_input(chip8: *Chip8) void {
         // Get Input
         // TODO: Settable keymap
         // // 0 1 2 3
@@ -202,8 +244,9 @@ pub fn main() !void {
             if (i < chip8.keymap.len - 1) if (KEYMAP_PRINT) std.debug.print(", ", .{});
         }
         if (KEYMAP_PRINT) std.debug.print("]\n", .{});
+}
 
-        // Do chip8
+fn chip8_execute(chip8: *Chip8) !void {
         const instruction: u16 = (@as(u16, chip8.memory[chip8.pc]) << 8) | @as(u16, chip8.memory[chip8.pc + 1]);
         chip8.pc += 2; // increment pc - some opcodes decrement or set it
 
@@ -236,8 +279,8 @@ pub fn main() !void {
             0x0 => {
                 if (instruction == 0x00e0) {
                     if (DEBUG_PRINT) std.debug.print("clear screen\n", .{});
-                    chip8.display = BG_COLOR ** (CHIP8_WIDTH * CHIP8_HEIGHT);
-                    rl.updateTexture(chip8_texture, @ptrCast(&chip8.display));
+                @memset(chip8.display[0..], false);
+                chip8.display_dirty = true;
                 } else if (instruction == 0x00ee) {
                     if (DEBUG_PRINT) std.debug.print("return from subroutine\n", .{});
 
@@ -371,7 +414,6 @@ pub fn main() !void {
                 const x = chip8.v[X] & 63;
                 const y = chip8.v[Y] & 31;
 
-                // if (DEBUG_PRINT) std.debug.print("draw - x: {X:0}, y: {X:0}, n: {X:0}\n", .{ X, Y, N });
                 if (DEBUG_PRINT) std.debug.print("draw - pos: ({d}, {d}), i: {X:0>4} rows: {d}\n", .{ x, y, chip8.i, N });
 
                 chip8.v[0xF] = 0;
@@ -383,38 +425,19 @@ pub fn main() !void {
 
                     for (0..8) |bit| {
                         if (x + bit >= CHIP8_WIDTH) break; // Don't wrap - end at edge of display
-
-                        // Get pixel value (on/off - 1bpp) to set
-                        const sprite_pixel = (sprite_byte >> @intCast(7 - bit)) & 0x1;
-
                         // Pixel position
-                        const px = x + bit;
+                    // const px = x + bit;
+                    const px = (x + bit) % CHIP8_WIDTH; // TODO: Wrap?
                         const py = y + row;
+                    const index = px + py * CHIP8_WIDTH;
 
-                        // Index into chip8.display (r8g8b8 - 24bpp = 3 bytes per pixel)
-                        const index = (py * CHIP8_WIDTH + px) * 3;
-
-                        // Check if pixel in display is FG_COLOR to know if set
-                        const is_set = std.mem.eql(u8, FG_COLOR[0..], chip8.display[index..]);
-
-                        if (sprite_pixel == 1) {
-                            if (is_set) {
-                                chip8.v[0xF] = 1;
-                                // XOR off: set to BG
-                                chip8.display[index + 0] = BG_COLOR[0];
-                                chip8.display[index + 1] = BG_COLOR[1];
-                                chip8.display[index + 2] = BG_COLOR[2];
-                            } else {
-                                // XOR on: set to FG
-                                chip8.display[index + 0] = FG_COLOR[0];
-                                chip8.display[index + 1] = FG_COLOR[1];
-                                chip8.display[index + 2] = FG_COLOR[2];
-                            }
-                        }
-                    }
+                    const sprite_pixel = (sprite_byte >> @intCast(7 - bit)) & 0x1;
+                    chip8.v[0xF] |= @intFromBool(chip8.display[index] and sprite_pixel == 1);
+                    chip8.display[index] ^= sprite_pixel == 1;
                 }
+            }
 
-                rl.updateTexture(chip8_texture, @ptrCast(&chip8.display));
+            chip8.display_dirty = true;
             },
             0xE => {
                 switch (NN) {
@@ -505,13 +528,6 @@ pub fn main() !void {
                 }
             },
             else => return EmulatorError.InvalidInstruction,
-        }
-
-        rl.beginDrawing();
-        rl.clearBackground(.pink);
-        rl.drawTextureEx(chip8_texture, .{ .x = 0, .y = 0 }, 0, SCALE, .white);
-        rl.drawFPS(10, 10);
-        rl.endDrawing();
     }
 }
 
