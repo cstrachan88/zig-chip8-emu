@@ -6,6 +6,10 @@
             .url = "https://github.com/ColleagueRiley/RGFW/archive/refs/tags/1.8.0-pre.tar.gz",
             .hash = "N-V-__8AAFvXPQAKSs5CpaqfdLoKjwwobAmRDNva3EnB40FC",
         },
+        .miniaudio = .{
+            .url = "https://github.com/mackron/miniaudio/archive/refs/tags/0.11.23.tar.gz",
+            .hash = "N-V-__8AAPu4vwC_P5AHlL_kEON58uGgrDcJSjGq9Hc5yadh",
+        },
     },
     .minimum_zig_version = "0.15.2",
     .paths = .{""},

@@ -25,22 +25,35 @@ pub fn build(b: *std.Build) void {
         .file = rgfw_impl.getDirectory().path(b, "rgfw_impl.c"),
         .flags = &.{"-std=c99"},
     });
+
+    // Add Miniaudio header and build implementation
+    const miniaudio_dep = b.dependency("miniaudio", .{});
+    exe.addIncludePath(miniaudio_dep.path(""));
+    exe.addCSourceFile(.{
+        .file = miniaudio_dep.path("miniaudio.c"),
+    });
+    
     exe.linkLibC();
 
     // Platform-specific system libs needed for RGFW
     switch (target.result.os.tag) {
         .windows => {
-            exe.linkSystemLibrary("opengl32");
-            exe.linkSystemLibrary("gdi32");
+            exe.linkSystemLibrary("opengl32"); // lib for RGFW
+            exe.linkSystemLibrary("gdi32"); // lib for RGFW
+            // exe.linkSystemLibrary("ole32"); // lib for Miniaudio (WASAPI/COM)
+            // exe.linkSystemLibrary("winmm"); // lib for Miniaudio (WinMM)
+            // exe.linkSystemLibrary("uuid"); // lib for Miniaudio (COM GUIDs)
         },
         .linux => {
-            exe.linkSystemLibrary("X11");
-            exe.linkSystemLibrary("GL");
-            exe.linkSystemLibrary("Xrandr");
+            exe.linkSystemLibrary("X11"); // lib for RGFW
+            exe.linkSystemLibrary("GL"); // lib for RGFW
+            exe.linkSystemLibrary("Xrandr"); // lib for RGFW
+            exe.linkSystemLibrary("pthread"); // lib for Miniaudio
+            exe.linkSystemLibrary("m"); // lib for Miniaudio
         },
         .macos => {
-            exe.linkFramework("Cocoa");
-            exe.linkFramework("OpenGL");
+            exe.linkFramework("Cocoa"); // lib for RGFW
+            exe.linkFramework("OpenGL"); // lib for RGFW
         },
         else => {},
     }
