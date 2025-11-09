@@ -34,8 +34,8 @@ pub fn main() !void {
     // _ = try chip8.load_rom("roms/test-suite/bin/3-corax+.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/4-flags.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/5-quirks.ch8", false);
-    _ = try chip8.load_rom("roms/test-suite/bin/6-keypad.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/7-beep.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/6-keypad.ch8", false);
+    _ = try chip8.load_rom("roms/test-suite/bin/7-beep.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/8-scrolling.ch8", false);
 
     // Init system window with dimensions scaled up from chip8 display size
@@ -54,8 +54,13 @@ pub fn main() !void {
         system.handle_window_events();
         set_chip8_key_state_from_system_input(&chip8, &system);
 
-        // 2. Decrement timer
+        // 2. Decrement timers and update audio
         chip8.decrement_timers();
+        if (chip8.cpu.sound_timer == 1 and !chip8.sound_beep_on_one) {
+            system.update_audio(0);
+        } else {
+            system.update_audio(chip8.cpu.sound_timer);
+        }
 
         // 3. Execute (~700 cycles per second OR 11 instructions per 60 Hz)
         for (0..11) |_| {
@@ -78,11 +83,12 @@ pub fn main() !void {
         }
     }
 
-    std.debug.print("Done.\n", .{});
+    // std.debug.print("Done.\n", .{});
 }
 
 // TEMPORARY
 fn set_chip8_key_state_from_system_input(chip8: *Chip8, system: *const System) void {
+    // TODO: Specify chip8 keyboard layout, and specify bindings
     // 1 2 3 4
     // Q W E R
     // A S D F

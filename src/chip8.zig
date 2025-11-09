@@ -20,16 +20,16 @@ pub const Chip8System = enum {
 
 // TODO: Add other quirks for the chip8 systems
 pub const Options = struct {
-    memory_size:           usize, // 2kb, 4kb, 64kb
-    program_start:         u16,   // 0x200, ...
-    stack_size:            usize, // 12, 16, ...
-    display_w:             u8,    // 64, 128
-    display_h:             u8,    // 32, 48, 64
-    sound_beep_on_one:     bool,  // NOTE: quirk?
-    clear_display_on_init: bool,  // NOTE: quirk?
-    font_offset:           u16,   // 0x0000, 0x0050, ...
+    memory_size:   usize, // 2kb, 4kb, 64kb
+    program_start: u16,   // 0x200, ...
+    stack_size:    usize, // 12, 16, ...
+    display_w:     u8,    // 64, 128
+    display_h:     u8,    // 32, 48, 64
+    font_offset:   u16,   // 0x0000, 0x0050, ...
 
     // Quirks
+    clear_display_on_init:   bool, // Some systems leave the display (and memory) uninitialized before loading
+    sound_beep_on_one:       bool, // Sound timer beeps when non-zero, but COSMAC VIP ignores a value of 1
     shift_uses_vy:           bool, // 8XY6/8XYE: true = shift VY into VX, false = shift VX in place
     load_store_increments_i: bool, // FX55/FX65: true = increment I, false = leave I unchanged
     logic_resets_vf:         bool, // 8XY1/8XY2/8XY3: true = reset VF to 0, false = leave VF unchanged
@@ -45,9 +45,9 @@ pub const Options = struct {
                 .stack_size = 12,
                 .display_w = 64,
                 .display_h = 32,
-                .sound_beep_on_one = false,
-                .clear_display_on_init = true,
                 .font_offset = 0x0050,
+                .clear_display_on_init = true,
+                .sound_beep_on_one = false,
                 .shift_uses_vy = true,
                 .load_store_increments_i = true,
                 .logic_resets_vf = true,
@@ -67,7 +67,7 @@ pub const Cpu = struct {
     stack:       [16]u16,
     sp:          u8,     // stack pointer
     delay_timer: u8,     // decremented at a rate of 60 Hz until it reaches 0
-    sound_timer: u8,     // functions like the delay timer and gives off a sound if not 0 (>1 based on system)
+    sound_timer: u8,     // functions like the delay timer and gives off a sound if >0 (>1 based on system)
     v:           [16]u8, // variable registers V0 through VF (0..15), VF is used as a flag register
 };
 
@@ -106,11 +106,12 @@ display_dirty: bool,
 font_offset: u16,
 
 key_state: [16]bool, // hex keys 0 - F
-prev_key_state: [16]bool, // hex keys 0 - F
+prev_key_state: [16]bool,
 
 infinite_loop: bool, // If in infinite loop, don't bother executing more commands
 
 // Quirks
+sound_beep_on_one: bool,
 shift_uses_vy: bool,
 load_store_increments_i: bool,
 logic_resets_vf: bool,
@@ -133,6 +134,7 @@ pub fn init(options: Options, clear_memory: bool, ctx: *main.Context) !Self {
         .key_state = [_]bool{false} ** 16,
         .prev_key_state = [_]bool{false} ** 16,
         .infinite_loop = false,
+        .sound_beep_on_one = options.sound_beep_on_one,
         .shift_uses_vy = options.shift_uses_vy,
         .load_store_increments_i = options.load_store_increments_i,
         .logic_resets_vf = options.logic_resets_vf,
@@ -142,9 +144,10 @@ pub fn init(options: Options, clear_memory: bool, ctx: *main.Context) !Self {
     };
     errdefer self.deinit();
 
-    if (options.clear_display_on_init) @memset(self.display, 0);
-
     if (clear_memory) @memset(self.memory, 0);
+
+    // NOTE: If display is in memory, track this properly
+    if (options.clear_display_on_init) @memset(self.display, 0);
 
     // Load font
     @memcpy(self.memory[options.font_offset..][0..CHIP8_FONT.len], CHIP8_FONT[0..CHIP8_FONT.len]);
@@ -183,8 +186,8 @@ pub fn execute(self: *Self) !bool {
     const instruction: u16 = (@as(u16, self.memory[self.cpu.pc]) << 8) | @as(u16, self.memory[self.cpu.pc + 1]);
     self.cpu.pc += 2; // increment pc - some instructions decrement or set it
 
-    std.debug.print("instruction: {X:0>4}", .{instruction});
-    defer std.debug.print("\n", .{});
+    // std.debug.print("instruction: {X:0>4}", .{instruction});
+    // defer std.debug.print("\n", .{});
 
     const opcode = (instruction >> 12) & 0xF; // nibble 1
     const X = (instruction >> 8) & 0xF; // nibble 2
@@ -210,7 +213,7 @@ pub fn execute(self: *Self) !bool {
         },
         0x1 => {
             if (self.cpu.pc - 2 == NNN) {
-                std.debug.print(" - infinte loop", .{});
+                // std.debug.print(" - infinte loop", .{});
                 self.infinite_loop = true;
             }
             self.cpu.pc = NNN;
