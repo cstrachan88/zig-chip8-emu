@@ -2,6 +2,8 @@ const Self = @This();
 
 const std = @import("std");
 
+const main = @import("main.zig");
+
 // NOTE: see note below
 // const builtin = @import("builtin");
 
@@ -29,6 +31,8 @@ const RGFW_FALSE: u8 = 0;
 
 // Struct members: ----------------------------------------------------------------
 
+ctx: *main.Context,
+
 should_close: bool,
 
 win: *c.RGFW_window,
@@ -40,7 +44,7 @@ pixels_h: i32,
 
 // --------------------------------------------------------------------------------
 
-pub fn init(window_w: i32, chip8_w: i32, chip8_h: i32, allocator: std.mem.Allocator) !Self {
+pub fn init(window_w: i32, chip8_w: i32, chip8_h: i32, ctx: *main.Context) !Self {
     if (@as(u32, @intCast(window_w)) % 64 != 0) return SystemError.WindowWidthNotDivisibleBy64;
 
     const scale = @divExact(window_w, @as(i32, chip8_w));
@@ -52,14 +56,15 @@ pub fn init(window_w: i32, chip8_w: i32, chip8_h: i32, allocator: std.mem.Alloca
     const tex = try create_texture(chip8_w, chip8_h);
 
     var self = Self{
+        .ctx = ctx,
         .win = win.?,
         .should_close = false,
         .tex = tex,
-        .pixels = try allocator.alloc(u8, @intCast(chip8_w * chip8_h)),
+        .pixels = try ctx.allocator.alloc(u8, @intCast(chip8_w * chip8_h)),
         .pixels_w = chip8_w,
         .pixels_h = chip8_h,
     };
-    errdefer self.deinit(allocator);
+    errdefer self.deinit();
 
     // Turn off vsync since we want to set 60fps
     c.RGFW_window_swapInterval_OpenGL(win, RGFW_FALSE);
@@ -74,8 +79,8 @@ pub fn init(window_w: i32, chip8_w: i32, chip8_h: i32, allocator: std.mem.Alloca
     return self;
 }
 
-pub fn deinit(self: *const Self, allocator: std.mem.Allocator) void {
-    allocator.free(self.pixels);
+pub fn deinit(self: *const Self) void {
+    self.ctx.allocator.free(self.pixels);
     c.glDeleteTextures(1, &self.tex);
     c.RGFW_window_close(self.win);
 }

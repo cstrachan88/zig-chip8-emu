@@ -2,6 +2,8 @@ const Self = @This();
 
 const std = @import("std");
 
+const main = @import("main.zig");
+
 pub const Chip8Error = error{
     RomTooBig,
     NotImplemented,
@@ -52,6 +54,8 @@ pub const Cpu = struct {
 
 // Struct members: ----------------------------------------------------------------
 
+ctx: *main.Context,
+
 cpu: Cpu,
 
 memory: []u8,
@@ -67,18 +71,19 @@ infinite_loop: bool, // If in infinite loop, don't bother executing more command
 
 // --------------------------------------------------------------------------------
 
-pub fn init(options: Options, clear_memory: bool, allocator: std.mem.Allocator) !Self {
+pub fn init(options: Options, clear_memory: bool, ctx: *main.Context) !Self {
     var self = Self{
+        .ctx = ctx,
         .cpu = std.mem.zeroInit(Cpu, .{ .pc = options.program_start }),
-        .memory = try allocator.alloc(u8, options.memory_size),
-        .display = try allocator.alloc(u8, @as(u16, options.display_w) * @as(u16, options.display_h) / 8), // 1bpp
+        .memory = try ctx.allocator.alloc(u8, options.memory_size),
+        .display = try ctx.allocator.alloc(u8, @as(u16, options.display_w) * @as(u16, options.display_h) / 8), // 1bpp
         .display_w = options.display_w,
         .display_h = options.display_h,
         .display_dirty = true,
         .key_state = [_]bool{false} ** 16,
         .infinite_loop = false,
     };
-    errdefer self.deinit(allocator);
+    errdefer self.deinit();
 
     if (options.clear_display_on_init) @memset(self.display, 0);
 
@@ -87,9 +92,9 @@ pub fn init(options: Options, clear_memory: bool, allocator: std.mem.Allocator) 
     return self;
 }
 
-pub fn deinit(self: *const Self, allocator: std.mem.Allocator) void {
-    allocator.free(self.memory);
-    allocator.free(self.display);
+pub fn deinit(self: *const Self) void {
+    self.ctx.allocator.free(self.memory);
+    self.ctx.allocator.free(self.display);
 }
 
 pub fn load_rom(self: *const Self, rom_path: []const u8, clear_memory: bool) !u64 {
@@ -152,6 +157,10 @@ pub fn execute(self: *Self) !void {
         },
         0xA => { // DONE
             self.cpu.i = NNN;
+        },
+        0xC => { // DONE
+            const rand_byte: u8 = self.ctx.random.int(u8);
+            self.cpu.v[X] = rand_byte & KK;
         },
         0xD => { // DONE
             const x = self.cpu.v[X] % self.display_w;

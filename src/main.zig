@@ -5,22 +5,34 @@ const System = @import("system.zig");
 
 const WINDOW_W: i32 = 1024;
 
+pub const Context = struct {
+    allocator: std.mem.Allocator,
+    random: std.Random,
+};
+
 pub fn main() !void {
     // For high performance (but very few safety features!), std.heap.c_allocator may be considered. This,however, has the disadvantage of requiring linking Libc, which can be done with -lc.
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+    
+    // RNG
+    var prng = std.Random.DefaultPrng.init(@intCast(std.time.timestamp()));
+
+    var ctx = Context {
+        .allocator = gpa.allocator(),
+        .random = prng.random(),
+    };
 
     // Init chip8 with specified options and load specified rom
     const chip8_options = Chip8.Options.init(.CHIP_8);
-    var chip8 = try Chip8.init(chip8_options, true, allocator);
-    defer chip8.deinit(allocator);
+    var chip8 = try Chip8.init(chip8_options, true, &ctx);
+    defer chip8.deinit();
     // TODO: take rom from cli arg
     _ = try chip8.load_rom("roms/IBM Logo.ch8", false);
 
     // Init system window with dimensions scaled up from chip8 display size
-    var system = try System.init(WINDOW_W, @as(i32, chip8.display_w), @as(i32, chip8.display_h), allocator);
-    defer system.deinit(allocator);
+    var system = try System.init(WINDOW_W, @as(i32, chip8.display_w), @as(i32, chip8.display_h), &ctx);
+    defer system.deinit();
 
     // Set target render fps (which limits chip8 cpu cycles)
     const target_fps: f64 = 60.0;
