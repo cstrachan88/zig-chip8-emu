@@ -1,6 +1,7 @@
 const std = @import("std");
 
 const Chip8 = @import("chip8.zig");
+const System = @import("system.zig");
 
 pub fn main() !void {
     // For high performance (but very few safety features!), std.heap.c_allocator may be considered. This,however, has the disadvantage of requiring linking Libc, which can be done with -lc.
@@ -9,6 +10,9 @@ pub fn main() !void {
 
     // NOTE: Since chip8 memory is variable, use allocator
     const allocator = gpa.allocator();
+
+    var system = try System.init(800, 600, true);
+    defer system.deinit();
 
     // TODO: Add other quirks and things for the different chip8 systems
     const chip8_options = Chip8.Options{
@@ -23,14 +27,14 @@ pub fn main() !void {
 
     _ = try chip8.load_rom("roms/IBM Logo.ch8", false);
 
-    while (true) {
+    while (!system.should_close) {
+        system.handle_window_events();
+        system.render();
         // TODO: Set input
         // TODO: Decrement timer
         // TODO: Execute (~700 cycles per second OR 11 instructions per 60 Hz)
         // TODO: Render
-        break;
     }
 
-    std.debug.print("Done.", .{});
-    std.debug.print("{X}", .{chip8.memory});
+    std.debug.print("Done.\n", .{});
 }

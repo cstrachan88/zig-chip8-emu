@@ -1,6 +1,12 @@
 .{
     .name = .chip8_emu,
     .version = "0.2.0",
+    .dependencies = .{
+        .rgfw = .{
+            .url = "https://github.com/ColleagueRiley/RGFW/archive/refs/tags/1.8.0-pre.tar.gz",
+            .hash = "N-V-__8AAFvXPQAKSs5CpaqfdLoKjwwobAmRDNva3EnB40FC",
+        },
+    },
     .minimum_zig_version = "0.15.2",
     .paths = .{""},
     .fingerprint = 0xc427237ea7f36541,
