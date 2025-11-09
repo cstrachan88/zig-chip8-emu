@@ -14,11 +14,11 @@ pub fn main() !void {
     // For high performance (but very few safety features!), std.heap.c_allocator may be considered. This,however, has the disadvantage of requiring linking Libc, which can be done with -lc.
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
-    
+
     // RNG
     var prng = std.Random.DefaultPrng.init(@intCast(std.time.timestamp()));
 
-    var ctx = Context {
+    var ctx = Context{
         .allocator = gpa.allocator(),
         .random = prng.random(),
     };
@@ -28,7 +28,15 @@ pub fn main() !void {
     var chip8 = try Chip8.init(chip8_options, true, &ctx);
     defer chip8.deinit();
     // TODO: take rom from cli arg
-    _ = try chip8.load_rom("roms/IBM Logo.ch8", false);
+    // _ = try chip8.load_rom("roms/IBM Logo.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/1-chip8-logo.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/2-ibm-logo.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/3-corax+.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/4-flags.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/5-quirks.ch8", false);
+    _ = try chip8.load_rom("roms/test-suite/bin/6-keypad.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/7-beep.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/8-scrolling.ch8", false);
 
     // Init system window with dimensions scaled up from chip8 display size
     var system = try System.init(WINDOW_W, @as(i32, chip8.display_w), @as(i32, chip8.display_h), &ctx);
@@ -51,7 +59,8 @@ pub fn main() !void {
 
         // 3. Execute (~700 cycles per second OR 11 instructions per 60 Hz)
         for (0..11) |_| {
-            try chip8.execute();
+            const wait_for_vblank = try chip8.execute();
+            if (wait_for_vblank) break;
         }
 
         // 4. Render
@@ -84,6 +93,9 @@ fn set_chip8_key_state_from_system_input(chip8: *Chip8, system: *const System) v
     // 7 8 9 E
     // A 0 B F
     const key_state = system.get_key_state();
+
+    chip8.prev_key_state = chip8.key_state;
+
     chip8.key_state[0x0] = key_state[13];
     chip8.key_state[0x1] = key_state[0];
     chip8.key_state[0x2] = key_state[1];
