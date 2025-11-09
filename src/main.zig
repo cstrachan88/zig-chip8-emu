@@ -3,38 +3,103 @@ const std = @import("std");
 const Chip8 = @import("chip8.zig");
 const System = @import("system.zig");
 
+const WINDOW_W: i32 = 1024;
+
 pub fn main() !void {
     // For high performance (but very few safety features!), std.heap.c_allocator may be considered. This,however, has the disadvantage of requiring linking Libc, which can be done with -lc.
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
-
-    // NOTE: Since chip8 memory is variable, use allocator
     const allocator = gpa.allocator();
 
-    var system = try System.init(800, 600, true);
-    defer system.deinit();
-
-    // TODO: Add other quirks and things for the different chip8 systems
-    const chip8_options = Chip8.Options{
-        .memory_size = 4 * 0x400, // 2kb, 4kb, 64kb (chip8 used 2kb/4kb, superchip uses 4kb, xo-chip up to 64kb)
-        .program_start = 0x200,
-        .stack_size = 12, // 12 originally, 16 common
-        // The final 352 bytes of memory were reserved for “variables and screen refresh” (ie. the CHIP-8 “registers”, stack and a frame buffer). On a COSMAC VIP with 2048 bytes of RAM, this means addresses 0700 to 07FF were reserved; with 4096 bytes of RAM, 0E90 to 0FFF were reserved.
-    };
-
-    const chip8 = try Chip8.init(chip8_options, true, allocator);
+    // Init chip8 with specified options and load specified rom
+    const chip8_options = Chip8.Options.init(.CHIP_8);
+    var chip8 = try Chip8.init(chip8_options, true, allocator);
     defer chip8.deinit(allocator);
-
+    // TODO: take rom from cli arg
     _ = try chip8.load_rom("roms/IBM Logo.ch8", false);
 
+    // Init system window with dimensions scaled up from chip8 display size
+    var system = try System.init(WINDOW_W, @as(i32, chip8.display_w), @as(i32, chip8.display_h), allocator);
+    defer system.deinit(allocator);
+
+    // Set target render fps (which limits chip8 cpu cycles)
+    const target_fps: f64 = 60.0;
+    const frame_time_ns: u64 = @intFromFloat(std.time.ns_per_s / target_fps);
+    var timer = try std.time.Timer.start();
+
     while (!system.should_close) {
+        const frame_start = timer.read();
+
+        // 1. Set input
         system.handle_window_events();
+        set_chip8_key_state_from_system_input(&chip8, &system);
+
+        // 2. Decrement timer
+        chip8.decrement_timers();
+
+        // 3. Execute (~700 cycles per second OR 11 instructions per 60 Hz)
+        for (0..11) |_| {
+            try chip8.execute();
+        }
+
+        // 4. Render
+        if (chip8.display_dirty) {
+            copy_chip8_framebuffer_to_system(&chip8, &system);
+            chip8.display_dirty = false;
+        }
+        system.update_display();
         system.render();
-        // TODO: Set input
-        // TODO: Decrement timer
-        // TODO: Execute (~700 cycles per second OR 11 instructions per 60 Hz)
-        // TODO: Render
+
+        // Frame timing
+        const frame_elapsed = timer.read() - frame_start;
+        if (frame_elapsed < frame_time_ns) {
+            std.Thread.sleep(frame_time_ns - frame_elapsed);
+        }
     }
 
     std.debug.print("Done.\n", .{});
+}
+
+// TEMPORARY
+fn set_chip8_key_state_from_system_input(chip8: *Chip8, system: *const System) void {
+    // 1 2 3 4
+    // Q W E R
+    // A S D F
+    // Z X C V
+    // =>
+    // 1 2 3 C
+    // 4 5 6 D
+    // 7 8 9 E
+    // A 0 B F
+    const key_state = system.get_key_state();
+    chip8.key_state[0x0] = key_state[13];
+    chip8.key_state[0x1] = key_state[0];
+    chip8.key_state[0x2] = key_state[1];
+    chip8.key_state[0x3] = key_state[2];
+    chip8.key_state[0x4] = key_state[4];
+    chip8.key_state[0x5] = key_state[5];
+    chip8.key_state[0x6] = key_state[6];
+    chip8.key_state[0x7] = key_state[8];
+    chip8.key_state[0x8] = key_state[9];
+    chip8.key_state[0x9] = key_state[10];
+    chip8.key_state[0xA] = key_state[12];
+    chip8.key_state[0xB] = key_state[14];
+    chip8.key_state[0xC] = key_state[3];
+    chip8.key_state[0xD] = key_state[7];
+    chip8.key_state[0xE] = key_state[11];
+    chip8.key_state[0xF] = key_state[15];
+}
+
+// TEMPORARY
+fn copy_chip8_framebuffer_to_system(chip8: *const Chip8, system: *System) void {
+    // chip8 display is 64 x 32 bits (packed into bytes)
+    // system display is 64 x 32 bytes (8bpp grayscale)
+    const total_pixels = @as(usize, chip8.display_w) * @as(usize, chip8.display_h);
+
+    for (0..total_pixels) |i| {
+        const byte_idx = i / 8;
+        const bit_idx: u3 = @intCast(i % 8);
+        const bit = (chip8.display[byte_idx] >> (7 - bit_idx)) & 1;
+        system.pixels[i] = if (bit == 1) 0xff else 0x00;
+    }
 }
