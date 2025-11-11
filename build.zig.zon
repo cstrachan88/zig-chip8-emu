@@ -12,6 +12,11 @@
         },
     },
     .minimum_zig_version = "0.15.2",
-    .paths = .{""},
+    .paths = .{
+        "build.zig",
+        "src/",
+        "README.md",
+        "LICENSE",
+    },
     .fingerprint = 0x29fa63171698ab3b,
 }
