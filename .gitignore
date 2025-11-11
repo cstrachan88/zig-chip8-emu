@@ -1,5 +1,8 @@
-notes.md
 .zig-cache/
 zig-out/
-_OLD/
+
+_IGNORE/
 roms/
+
+imgs/*
+!imgs/screenshots_combined.png
