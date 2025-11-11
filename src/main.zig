@@ -29,13 +29,13 @@ pub fn main() !void {
     defer chip8.deinit();
     // TODO: take rom from cli arg
     // _ = try chip8.load_rom("roms/IBM Logo.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/1-chip8-logo.ch8", false);
+    _ = try chip8.load_rom("roms/test-suite/bin/1-chip8-logo.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/2-ibm-logo.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/3-corax+.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/4-flags.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/5-quirks.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/6-keypad.ch8", false);
-    _ = try chip8.load_rom("roms/test-suite/bin/7-beep.ch8", false);
+    // _ = try chip8.load_rom("roms/test-suite/bin/7-beep.ch8", false);
     // _ = try chip8.load_rom("roms/test-suite/bin/8-scrolling.ch8", false);
 
     // Init system window with dimensions scaled up from chip8 display size
@@ -130,6 +130,6 @@ fn copy_chip8_framebuffer_to_system(chip8: *const Chip8, system: *System) void {
         const byte_idx = i / 8;
         const bit_idx: u3 = @intCast(i % 8);
         const bit = (chip8.display[byte_idx] >> (7 - bit_idx)) & 1;
-        system.pixels[i] = if (bit == 1) 0xff else 0x00;
+        system.pixels[i] = if (bit == 1) System.FG_COLOR else System.BG_COLOR;
     }
 }

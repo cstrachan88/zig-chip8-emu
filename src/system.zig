@@ -28,6 +28,19 @@ pub const SystemError = error{
 const RGFW_TRUE: u8 = 1;
 const RGFW_FALSE: u8 = 0;
 
+// pub const Pixel = u8;
+// pub const FG_COLOR: Pixel = 0xFF;
+// pub const BG_COLOR: Pixel = 0x00;
+// const PIXEL_GL_FORMAT = c.GL_LUMINANCE;
+// const PIXEL_GL_TYPE = c.GL_UNSIGNED_BYTE;
+
+// https://lospec.com/palette-list/note-2c
+pub const Pixel = struct { r: u8, g: u8, b: u8 };
+pub const FG_COLOR: Pixel = .{ .r = 0xED, .g = 0xF2, .b = 0xE2 };
+pub const BG_COLOR: Pixel = .{ .r = 0x22, .g = 0x2A, .b = 0x3D };
+const PIXEL_GL_FORMAT = c.GL_RGB;
+const PIXEL_GL_TYPE = c.GL_UNSIGNED_BYTE;
+
 // Struct members: ----------------------------------------------------------------
 
 ctx: *main.Context,
@@ -37,7 +50,7 @@ should_close: bool,
 win: *c.RGFW_window,
 tex: c.GLuint,
 
-pixels: []u8,
+pixels: []Pixel,
 pixels_w: i32,
 pixels_h: i32,
 
@@ -65,7 +78,7 @@ pub fn init(window_w: i32, chip8_w: i32, chip8_h: i32, ctx: *main.Context) !Self
         .win = win.?,
         .should_close = false,
         .tex = tex,
-        .pixels = try ctx.allocator.alloc(u8, @intCast(chip8_w * chip8_h)),
+        .pixels = try ctx.allocator.alloc(Pixel, @intCast(chip8_w * chip8_h)),
         .pixels_w = chip8_w,
         .pixels_h = chip8_h,
         .audio_initialized = false,
@@ -168,7 +181,7 @@ pub fn update_audio(self: *Self, sound_timer: u8) void {
 
 pub fn update_display(self: *const Self) void {
     // c.glBindTexture(c.GL_TEXTURE_2D, self.tex);
-    c.glTexSubImage2D(c.GL_TEXTURE_2D, 0, 0, 0, self.pixels_w, self.pixels_h, c.GL_LUMINANCE, c.GL_UNSIGNED_BYTE, &self.pixels[0]);
+    c.glTexSubImage2D(c.GL_TEXTURE_2D, 0, 0, 0, self.pixels_w, self.pixels_h, PIXEL_GL_FORMAT, PIXEL_GL_TYPE, &self.pixels[0]);
 }
 
 pub fn render(self: *const Self) void {
@@ -201,7 +214,7 @@ fn create_texture(width: i32, height: i32) !c.GLuint {
     c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
     c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_CLAMP);
     c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_CLAMP);
-    c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_LUMINANCE, width, height, 0, c.GL_LUMINANCE, c.GL_UNSIGNED_BYTE, null);
+    c.glTexImage2D(c.GL_TEXTURE_2D, 0, PIXEL_GL_FORMAT, width, height, 0, PIXEL_GL_FORMAT, PIXEL_GL_TYPE, null);
     return tex;
 }
 
