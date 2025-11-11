@@ -32,7 +32,7 @@ pub fn build(b: *std.Build) void {
     exe.addCSourceFile(.{
         .file = miniaudio_dep.path("miniaudio.c"),
     });
-    
+
     exe.linkLibC();
 
     // Platform-specific system libs needed for RGFW
@@ -62,6 +62,12 @@ pub fn build(b: *std.Build) void {
 
     // Add `run` command to run output exe
     const run_exe = b.addRunArtifact(exe);
+
+    // Forward CLI args to the executable
+    if (b.args) |args| {
+        run_exe.addArgs(args);
+    }
+
     const run_step = b.step("run", "Run the application");
     run_step.dependOn(&run_exe.step);
 }

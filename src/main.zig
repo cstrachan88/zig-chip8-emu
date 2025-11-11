@@ -11,32 +11,43 @@ pub const Context = struct {
 };
 
 pub fn main() !void {
-    // For high performance (but very few safety features!), std.heap.c_allocator may be considered. This,however, has the disadvantage of requiring linking Libc, which can be done with -lc.
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-
     // RNG
     var prng = std.Random.DefaultPrng.init(@intCast(std.time.timestamp()));
 
+    // Context passed by address to Chip8 and System
     var ctx = Context{
-        .allocator = gpa.allocator(),
+        .allocator = std.heap.c_allocator,
         .random = prng.random(),
     };
+
+    var args = try std.process.argsWithAllocator(ctx.allocator);
+    defer args.deinit();
+    _ = args.next(); // Skip the first argument (program name)
+    const rom_name = args.next() orelse {
+        std.debug.print("ERROR: Please provide a ROM - `chip8 <rom file>`\n", .{});
+        return error.MissingRomArgument;
+    };
+    // const rom_name = "roms/IBM Logo.ch8";
+    // const rom_name = "roms/test-suite/bin/1-chip8-logo.ch8";
+    // const rom_name = "roms/test-suite/bin/2-ibm-logo.ch8";
+    // const rom_name = "roms/test-suite/bin/3-corax+.ch8";
+    // const rom_name = "roms/test-suite/bin/4-flags.ch8";
+    // const rom_name = "roms/test-suite/bin/5-quirks.ch8";
+    // const rom_name = "roms/test-suite/bin/6-keypad.ch8";
+    // const rom_name = "roms/test-suite/bin/7-beep.ch8";
+    // const rom_name = "roms/test-suite/bin/8-scrolling.ch8";
+    // const rom_name = "roms/c8games/BLITZ";
+    // const rom_name = "roms/c8games/BRIX";
+
+    std.debug.print("ROM name: {s}\n", .{rom_name});
 
     // Init chip8 with specified options and load specified rom
     const chip8_options = Chip8.Options.init(.CHIP_8);
     var chip8 = try Chip8.init(chip8_options, true, &ctx);
     defer chip8.deinit();
-    // TODO: take rom from cli arg
-    // _ = try chip8.load_rom("roms/IBM Logo.ch8", false);
-    _ = try chip8.load_rom("roms/test-suite/bin/1-chip8-logo.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/2-ibm-logo.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/3-corax+.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/4-flags.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/5-quirks.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/6-keypad.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/7-beep.ch8", false);
-    // _ = try chip8.load_rom("roms/test-suite/bin/8-scrolling.ch8", false);
+
+    // Load rom
+    _ = try chip8.load_rom(rom_name, false);
 
     // Init system window with dimensions scaled up from chip8 display size
     var system = try System.init(WINDOW_W, @as(i32, chip8.display_w), @as(i32, chip8.display_h), &ctx);
@@ -82,8 +93,6 @@ pub fn main() !void {
             std.Thread.sleep(frame_time_ns - frame_elapsed);
         }
     }
-
-    // std.debug.print("Done.\n", .{});
 }
 
 // TEMPORARY
