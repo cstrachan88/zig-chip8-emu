@@ -1,5 +1,7 @@
 # CHIP-8 Emulator in Zig
 
+![Screenshots of various ROMs running in this emulator](imgs/screenshots_combined.png)
+
 A CHIP-8 interpreter written in [Zig](https://ziglang.org/) with minimal dependencies. This emulator uses [RGFW](https://github.com/ColleagueRiley/RGFW) for windowing/graphics and [miniaudio](https://github.com/mackron/miniaudio) for sound.
 
 This project serves as a sandbox for me to experiment with Zig and learn its fundamentals.
